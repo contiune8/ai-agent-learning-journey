@@ -1,0 +1,35 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# IDE and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Generated artifacts
+*.pt
+*.pth
+outputs/
+artifacts/
+data/
+
+# Local Codex planning and diagnostics
+.codex-diagnostics/
+task_plan.md
+findings.md
+progress.md
+
+# Unrelated local study material
+物理考试诊断与九年级上册学习规划.md
