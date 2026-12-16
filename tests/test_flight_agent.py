@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import Mock
 
 from projects.flight_agent.assistant import Trip, chat_turn
-from projects.flight_agent.fares import lookup_rule
+from projects.flight_agent.fares import answer_rule, lookup_rule
 
 
 class ChangeDateTests(unittest.TestCase):
@@ -71,8 +71,21 @@ class FareRuleTests(unittest.TestCase):
         self.assertEqual(lookup_rule(None), "请先确认票种。")
 
     def test_each_ticket_type_selects_its_own_clause(self):
-        self.assertEqual(lookup_rule("特价票"), "特价票每次改期收 100 元。")
+        self.assertEqual(lookup_rule("特价票"), "特价票每次改期收 120 元。")
         self.assertEqual(lookup_rule("灵活票"), "灵活票首次改期免费。")
 
     def test_unknown_ticket_type_has_no_default_price(self):
         self.assertEqual(lookup_rule("学生票"), "没有找到该票种的改期条款。")
+
+    def test_every_change_clause_covers_second_change(self):
+        self.assertEqual(answer_rule("特价票", 2), "特价票每次改期收 120 元。")
+
+    def test_first_change_clause_does_not_quote_second_change(self):
+        self.assertEqual(answer_rule("灵活票", 1), "灵活票首次改期免费。")
+        self.assertEqual(answer_rule("灵活票", 2), "第 2 次改期的费用需要查询。")
+
+    def test_answer_requires_ticket_type(self):
+        self.assertEqual(answer_rule(None, 2), "请先确认票种。")
+
+    def test_answer_unknown_ticket_type_does_not_invent_clause(self):
+        self.assertEqual(answer_rule("学生票", 2), "没有找到该票种的改期条款。")

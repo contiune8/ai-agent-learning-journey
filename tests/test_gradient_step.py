@@ -1,6 +1,12 @@
 import unittest
 
-from labs.deep_learning.gradient_step import mean_gradient, quadratic_step, update
+from labs.deep_learning.gradient_step import (
+    cubic_center_difference,
+    mean_gradient,
+    quadratic_step,
+    update,
+    within_tolerance,
+)
 
 
 class GradientStepTests(unittest.TestCase):
@@ -36,3 +42,24 @@ class GradientStepTests(unittest.TestCase):
             with self.subTest(rate=rate):
                 _, loss = quadratic_step(1.0, rate)
                 self.assertAlmostEqual(loss, expected)
+
+    def test_center_difference_error_scales_with_step_squared(self):
+        coarse_error = cubic_center_difference(1.0, 0.05) - 3.0
+        fine_error = cubic_center_difference(1.0, 0.025) - 3.0
+        self.assertAlmostEqual(coarse_error, 0.05**2)
+        self.assertAlmostEqual(fine_error, 0.025**2)
+        self.assertAlmostEqual(fine_error / coarse_error, 0.25)
+
+    def test_center_difference_rejects_non_positive_step(self):
+        for step in (0, -0.1):
+            with self.subTest(step=step), self.assertRaises(ValueError):
+                cubic_center_difference(1.0, step)
+
+    def test_one_tolerance_accepts_correct_and_rejects_wrong_gradient(self):
+        numeric = cubic_center_difference(1.0, 0.025)
+        self.assertTrue(within_tolerance(3.0, numeric, absolute=0.001))
+        self.assertFalse(within_tolerance(3.004, numeric, absolute=0.001))
+
+    def test_relative_tolerance_cannot_help_when_reference_is_zero(self):
+        self.assertFalse(within_tolerance(0.0001, 0.0, absolute=0, relative=0.01))
+        self.assertTrue(within_tolerance(0.0001, 0.0, absolute=0.0001, relative=0.01))

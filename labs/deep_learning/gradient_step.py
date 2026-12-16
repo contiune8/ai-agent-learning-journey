@@ -27,6 +27,26 @@ def quadratic_step(weight: float, learning_rate: float) -> tuple[float, float]:
     return after, after**2
 
 
+def cubic_center_difference(weight: float, step: float) -> float:
+    """用中心差分估计 L(w) = w³ 在 ``weight`` 处的梯度。"""
+    if step <= 0:
+        raise ValueError("差分步长必须为正数")
+    return ((weight + step) ** 3 - (weight - step) ** 3) / (2 * step)
+
+
+def within_tolerance(
+    calculated: float,
+    reference: float,
+    *,
+    absolute: float,
+    relative: float = 0.0,
+) -> bool:
+    """按 NumPy ``isclose`` 的参考值方向检查一个标量。"""
+    if absolute < 0 or relative < 0:
+        raise ValueError("容差不能为负数")
+    return abs(calculated - reference) <= absolute + relative * abs(reference)
+
+
 if __name__ == "__main__":
     batches = [(2, 0.4), (4, -0.05)]
     for copies in (1, 2):
@@ -38,3 +58,8 @@ if __name__ == "__main__":
     for rate in (0.5, 0.75, 1.0, 1.5):
         after, loss = quadratic_step(1.0, rate)
         print(f"学习率 {rate:.2f} | 新权重 {after:5.2f} | 新损失 {loss:.2f}")
+
+    print("中心差分检查 L(w) = w^3 在 w = 1 处的梯度")
+    for step in (0.05, 0.025):
+        numeric = cubic_center_difference(1.0, step)
+        print(f"步长 {step:.3f} | 数值梯度 {numeric:.6f} | 误差 {numeric - 3:.6f}")
