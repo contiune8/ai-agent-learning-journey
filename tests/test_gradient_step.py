@@ -2,7 +2,9 @@ import unittest
 
 from labs.deep_learning.gradient_step import (
     cubic_center_difference,
+    check_gradient_components,
     mean_gradient,
+    numeric_gradients,
     quadratic_step,
     update,
     within_tolerance,
@@ -63,3 +65,22 @@ class GradientStepTests(unittest.TestCase):
     def test_relative_tolerance_cannot_help_when_reference_is_zero(self):
         self.assertFalse(within_tolerance(0.0001, 0.0, absolute=0, relative=0.01))
         self.assertTrue(within_tolerance(0.0001, 0.0, absolute=0.0001, relative=0.01))
+
+    def test_each_weight_is_checked_at_the_same_asymmetric_point(self):
+        weights = [2.0, 3.0]
+        numeric = numeric_gradients(lambda values: values[0] * values[1], weights)
+        self.assertEqual(weights, [2.0, 3.0])
+        self.assertEqual(check_gradient_components(numeric, [3.0, 2.0]), [True, True])
+        self.assertEqual(check_gradient_components(numeric, [2.0, 3.0]), [False, False])
+
+    def test_weights_are_restored_when_loss_raises(self):
+        weights = [1.0, -0.3]
+
+        def broken_loss(values):
+            if values[1] < -0.3:
+                raise RuntimeError("教学用损失异常")
+            return values[0] * values[1]
+
+        with self.assertRaises(RuntimeError):
+            numeric_gradients(broken_loss, weights, step=0.01)
+        self.assertEqual(weights, [1.0, -0.3])

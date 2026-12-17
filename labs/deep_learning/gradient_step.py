@@ -1,6 +1,6 @@
 """从小批平均梯度到一次标量更新。所有小批使用同一组参数。"""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Sequence
 
 
 def mean_gradient(batches: Iterable[tuple[int, float]]) -> float:
@@ -45,6 +45,48 @@ def within_tolerance(
     if absolute < 0 or relative < 0:
         raise ValueError("容差不能为负数")
     return abs(calculated - reference) <= absolute + relative * abs(reference)
+
+
+def numeric_gradients(
+    loss: Callable[[list[float]], float],
+    weights: list[float],
+    *,
+    step: float = 1e-4,
+) -> list[float]:
+    """逐个扰动权重计算中心差分，并保证正常或异常退出时恢复参数。"""
+    if step <= 0:
+        raise ValueError("差分步长必须为正数")
+    before = weights.copy()
+    gradients = []
+    try:
+        for index in range(len(weights)):
+            old = weights[index]
+            try:
+                weights[index] = old + step
+                right = loss(weights)
+                weights[index] = old - step
+                left = loss(weights)
+            finally:
+                weights[index] = old
+            gradients.append((right - left) / (2 * step))
+        return gradients
+    finally:
+        weights[:] = before
+
+
+def check_gradient_components(
+    numeric: Sequence[float],
+    analytic: Sequence[float],
+    *,
+    absolute: float = 1e-3,
+) -> list[bool]:
+    """逐分量比较，避免汇总值相互抵消后掩盖错误。"""
+    if len(numeric) != len(analytic):
+        raise ValueError("两组梯度的分量数必须相同")
+    return [
+        within_tolerance(calculated, reference, absolute=absolute)
+        for calculated, reference in zip(numeric, analytic, strict=True)
+    ]
 
 
 if __name__ == "__main__":

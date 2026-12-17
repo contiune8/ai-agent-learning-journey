@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import Mock
 
 from projects.flight_agent.assistant import Trip, chat_turn
-from projects.flight_agent.fares import answer_rule, lookup_rule
+from projects.flight_agent.fares import answer_rule, build_grounded_messages, lookup_rule
 
 
 class ChangeDateTests(unittest.TestCase):
@@ -89,3 +89,14 @@ class FareRuleTests(unittest.TestCase):
 
     def test_answer_unknown_ticket_type_does_not_invent_clause(self):
         self.assertEqual(answer_rule("学生票", 2), "没有找到该票种的改期条款。")
+
+    def test_missing_count_depends_on_clause_scope(self):
+        self.assertEqual(answer_rule("特价票", None), "特价票每次改期收 120 元。")
+        self.assertEqual(answer_rule("灵活票", None), "请问这是您第几次改期？")
+
+    def test_grounded_messages_keep_instruction_before_question_and_evidence(self):
+        messages = build_grounded_messages("我的灵活票第二次改期要多少钱？", "灵活票首次改期免费。")
+        self.assertEqual([message["role"] for message in messages], ["system", "user"])
+        self.assertIn("条款没有说明", messages[0]["content"])
+        self.assertIn("第二次改期", messages[1]["content"])
+        self.assertIn("首次改期免费", messages[1]["content"])
