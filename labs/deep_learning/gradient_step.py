@@ -89,6 +89,40 @@ def check_gradient_components(
     ]
 
 
+def failed_gradient_indices(
+    numeric: Sequence[float],
+    analytic: Sequence[float],
+    *,
+    absolute: float = 1e-3,
+) -> list[int]:
+    """返回没有通过逐分量检查的展平索引。"""
+    checks = check_gradient_components(numeric, analytic, absolute=absolute)
+    return [index for index, passed in enumerate(checks) if not passed]
+
+
+def worst_failed_gradient_index(
+    numeric: Sequence[float],
+    analytic: Sequence[float],
+    *,
+    absolute: float = 1e-3,
+) -> int | None:
+    """在失败分量中返回绝对误差最大的展平索引；全部通过时返回 ``None``。"""
+    failed = failed_gradient_indices(numeric, analytic, absolute=absolute)
+    if not failed:
+        return None
+    return max(failed, key=lambda index: abs(numeric[index] - analytic[index]))
+
+
+def flat_index_to_coordinate(index: int, shape: tuple[int, int]) -> tuple[int, int]:
+    """把按行展平的索引还原为二维权重矩阵的坐标。"""
+    rows, columns = shape
+    if rows <= 0 or columns <= 0:
+        raise ValueError("矩阵行列数必须为正数")
+    if index < 0 or index >= rows * columns:
+        raise IndexError("展平索引超出矩阵范围")
+    return divmod(index, columns)
+
+
 if __name__ == "__main__":
     batches = [(2, 0.4), (4, -0.05)]
     for copies in (1, 2):
@@ -105,3 +139,10 @@ if __name__ == "__main__":
     for step in (0.05, 0.025):
         numeric = cubic_center_difference(1.0, step)
         print(f"步长 {step:.3f} | 数值梯度 {numeric:.6f} | 误差 {numeric - 3:.6f}")
+
+    numeric = [1.0, 0.0, -1.0, 0.5, 0.0, -0.8]
+    analytic = [0.96, 0.0, -1.12, 0.5, 0.0, -1.0]
+    failed = failed_gradient_indices(numeric, analytic)
+    worst = worst_failed_gradient_index(numeric, analytic)
+    coordinate = flat_index_to_coordinate(worst, (3, 2)) if worst is not None else None
+    print(f"失败索引 {failed} | 最大误差索引 {worst} | 矩阵坐标 {coordinate}")

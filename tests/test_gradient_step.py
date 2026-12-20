@@ -3,11 +3,14 @@ import unittest
 from labs.deep_learning.gradient_step import (
     cubic_center_difference,
     check_gradient_components,
+    failed_gradient_indices,
+    flat_index_to_coordinate,
     mean_gradient,
     numeric_gradients,
     quadratic_step,
     update,
     within_tolerance,
+    worst_failed_gradient_index,
 )
 
 
@@ -84,3 +87,24 @@ class GradientStepTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             numeric_gradients(broken_loss, weights, step=0.01)
         self.assertEqual(weights, [1.0, -0.3])
+
+    def test_equal_means_do_not_hide_component_errors(self):
+        numeric = [1.0, -1.0]
+        analytic = [0.9, -0.9]
+        self.assertAlmostEqual(sum(numeric) / 2, sum(analytic) / 2)
+        self.assertEqual(check_gradient_components(numeric, analytic), [False, False])
+
+    def test_failed_indices_preserve_original_component_positions(self):
+        numeric = [1.0, 2.0002, 3.0]
+        analytic = [0.96, 2.0, 3.12]
+        self.assertEqual(failed_gradient_indices(numeric, analytic), [0, 2])
+        self.assertEqual(worst_failed_gradient_index(numeric, analytic), 2)
+
+    def test_all_components_pass_has_no_worst_failure(self):
+        self.assertIsNone(worst_failed_gradient_index([1.0, 2.0], [1.0, 2.0002]))
+
+    def test_flat_index_uses_column_count_for_row_major_matrix(self):
+        self.assertEqual(flat_index_to_coordinate(5, (3, 2)), (2, 1))
+        self.assertEqual(flat_index_to_coordinate(4, (2, 3)), (1, 1))
+        with self.assertRaises(IndexError):
+            flat_index_to_coordinate(6, (3, 2))
