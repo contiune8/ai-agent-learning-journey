@@ -123,6 +123,55 @@ def flat_index_to_coordinate(index: int, shape: tuple[int, int]) -> tuple[int, i
     return divmod(index, columns)
 
 
+def write_weights_in_place(weights: list[float], new_values: Sequence[float]) -> None:
+    """原地写回整组权重，让已有的数组引用也能读到新值。"""
+    if len(weights) != len(new_values):
+        raise ValueError("新旧权重的分量数必须相同")
+    weights[:] = new_values
+
+
+def linear_score(
+    weights: Sequence[float],
+    features: Sequence[float],
+    *,
+    bias: float = 0.0,
+) -> float:
+    """计算一个离线仿射模型的分数 ``w·x + b``。"""
+    if len(weights) != len(features):
+        raise ValueError("权重和特征的分量数必须相同")
+    return sum(weight * feature for weight, feature in zip(weights, features, strict=True)) + bias
+
+
+def probe_linear_weight(
+    predict_score: Callable[[list[float]], float],
+    *,
+    dimension: int,
+    index: int,
+) -> float:
+    """用单位向量分数减零向量分数，隔离带偏置线性模型的一个权重。"""
+    if dimension <= 0:
+        raise ValueError("特征维数必须为正数")
+    if index < 0 or index >= dimension:
+        raise IndexError("权重索引超出特征范围")
+    baseline = [0.0] * dimension
+    probe = baseline.copy()
+    probe[index] = 1.0
+    return predict_score(probe) - predict_score(baseline)
+
+
+def stale_weight_is_detectable(
+    old_weight: float,
+    new_weight: float,
+    feature: float,
+    *,
+    absolute: float,
+) -> bool:
+    """判断给定输入能否在绝对容差下暴露仍使用旧权重的问题。"""
+    old_score = old_weight * feature
+    new_score = new_weight * feature
+    return not within_tolerance(old_score, new_score, absolute=absolute)
+
+
 if __name__ == "__main__":
     batches = [(2, 0.4), (4, -0.05)]
     for copies in (1, 2):
@@ -146,3 +195,10 @@ if __name__ == "__main__":
     worst = worst_failed_gradient_index(numeric, analytic)
     coordinate = flat_index_to_coordinate(worst, (3, 2)) if worst is not None else None
     print(f"失败索引 {failed} | 最大误差索引 {worst} | 矩阵坐标 {coordinate}")
+
+    weights = [1.00, 2.00]
+    reference = weights
+    write_weights_in_place(weights, [0.99, 2.02])
+    predictor = lambda features: linear_score(reference, features, bias=0.3)
+    observed = [probe_linear_weight(predictor, dimension=2, index=i) for i in range(2)]
+    print(f"原地写回后引用读到 {reference} | 单位向量探针读到 {observed}")

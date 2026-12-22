@@ -5,12 +5,16 @@ from labs.deep_learning.gradient_step import (
     check_gradient_components,
     failed_gradient_indices,
     flat_index_to_coordinate,
+    linear_score,
     mean_gradient,
     numeric_gradients,
+    probe_linear_weight,
     quadratic_step,
+    stale_weight_is_detectable,
     update,
     within_tolerance,
     worst_failed_gradient_index,
+    write_weights_in_place,
 )
 
 
@@ -108,3 +112,28 @@ class GradientStepTests(unittest.TestCase):
         self.assertEqual(flat_index_to_coordinate(4, (2, 3)), (1, 1))
         with self.assertRaises(IndexError):
             flat_index_to_coordinate(6, (3, 2))
+
+    def test_in_place_write_is_visible_through_existing_reference(self):
+        weights = [1.00, 2.00]
+        reference = weights
+        write_weights_in_place(weights, [0.99, 2.02])
+        self.assertIs(reference, weights)
+        self.assertEqual(reference, [0.99, 2.02])
+
+    def test_in_place_write_rejects_partial_weight_vector(self):
+        with self.assertRaises(ValueError):
+            write_weights_in_place([1.0, 2.0], [0.99])
+
+    def test_basis_probe_isolates_each_weight_despite_bias(self):
+        predictor = lambda features: linear_score([0.99, 2.02], features, bias=0.3)
+        self.assertAlmostEqual(probe_linear_weight(predictor, dimension=2, index=0), 0.99)
+        self.assertAlmostEqual(probe_linear_weight(predictor, dimension=2, index=1), 2.02)
+
+    def test_stale_weight_detection_has_a_strict_tolerance_boundary(self):
+        self.assertFalse(stale_weight_is_detectable(1.00, 0.99, 0.00, absolute=0.00020))
+        self.assertFalse(stale_weight_is_detectable(1.00, 0.99, 0.02, absolute=0.00020))
+        for feature in (0.1, -0.1):
+            with self.subTest(feature=feature):
+                self.assertTrue(
+                    stale_weight_is_detectable(1.00, 0.99, feature, absolute=0.00020)
+                )
