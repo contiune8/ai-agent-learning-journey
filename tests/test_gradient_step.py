@@ -9,9 +9,11 @@ from labs.deep_learning.gradient_step import (
     mean_gradient,
     numeric_gradients,
     probe_linear_weight,
+    probe_linear_parameters,
     quadratic_step,
     stale_weight_is_detectable,
     update,
+    update_vector,
     within_tolerance,
     worst_failed_gradient_index,
     write_weights_in_place,
@@ -128,6 +130,35 @@ class GradientStepTests(unittest.TestCase):
         predictor = lambda features: linear_score([0.99, 2.02], features, bias=0.3)
         self.assertAlmostEqual(probe_linear_weight(predictor, dimension=2, index=0), 0.99)
         self.assertAlmostEqual(probe_linear_weight(predictor, dimension=2, index=1), 2.02)
+
+    def test_one_score_can_hide_stale_weight_behind_wrong_bias(self):
+        expected = lambda features: linear_score([0.99, 2.02], features, bias=0.30)
+        faulty = lambda features: linear_score([0.99, 2.00], features, bias=0.32)
+        self.assertAlmostEqual(expected([0.0, 1.0]), faulty([0.0, 1.0]))
+        for predictor, expected_weights, expected_bias in (
+            (expected, [0.99, 2.02], 0.30),
+            (faulty, [0.99, 2.00], 0.32),
+        ):
+            with self.subTest(expected_weights=expected_weights):
+                observed_weights, observed_bias = probe_linear_parameters(
+                    predictor, dimension=2
+                )
+                self.assertAlmostEqual(observed_bias, expected_bias)
+                for observed, expected_weight in zip(
+                    observed_weights, expected_weights, strict=True
+                ):
+                    self.assertAlmostEqual(observed, expected_weight)
+
+    def test_vector_update_uses_the_matching_gradient_component(self):
+        expected = update_vector([1.00, 2.00], [-0.3, -0.2], 0.1)
+        broadcast_second = update_vector([1.00, 2.00], [-0.2, -0.2], 0.1)
+        self.assertEqual(expected, [1.03, 2.02])
+        self.assertEqual(broadcast_second[1], expected[1])
+        self.assertNotEqual(broadcast_second[0], expected[0])
+
+    def test_vector_update_rejects_mismatched_shapes(self):
+        with self.assertRaises(ValueError):
+            update_vector([1.0, 2.0], [-0.3], 0.1)
 
     def test_stale_weight_detection_has_a_strict_tolerance_boundary(self):
         self.assertFalse(stale_weight_is_detectable(1.00, 0.99, 0.00, absolute=0.00020))

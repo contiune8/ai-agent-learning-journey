@@ -21,6 +21,20 @@ def update(weight: float, gradient: float, learning_rate: float) -> float:
     return weight - learning_rate * gradient
 
 
+def update_vector(
+    weights: Sequence[float],
+    gradients: Sequence[float],
+    learning_rate: float,
+) -> list[float]:
+    """让每个权重只使用同一位置的梯度完成一步更新。"""
+    if len(weights) != len(gradients):
+        raise ValueError("权重和梯度的分量数必须相同")
+    return [
+        update(weight, gradient, learning_rate)
+        for weight, gradient in zip(weights, gradients, strict=True)
+    ]
+
+
 def quadratic_step(weight: float, learning_rate: float) -> tuple[float, float]:
     """对 L(w) = w² 做一步梯度下降，返回新权重和新损失。"""
     after = update(weight, 2 * weight, learning_rate)
@@ -159,6 +173,24 @@ def probe_linear_weight(
     return predict_score(probe) - predict_score(baseline)
 
 
+def probe_linear_parameters(
+    predict_score: Callable[[list[float]], float],
+    *,
+    dimension: int,
+) -> tuple[list[float], float]:
+    """用零向量和单位向量恢复离线仿射模型的权重与偏置。"""
+    if dimension <= 0:
+        raise ValueError("特征维数必须为正数")
+    baseline = [0.0] * dimension
+    bias = predict_score(baseline)
+    weights = []
+    for index in range(dimension):
+        probe = baseline.copy()
+        probe[index] = 1.0
+        weights.append(predict_score(probe) - bias)
+    return weights, bias
+
+
 def stale_weight_is_detectable(
     old_weight: float,
     new_weight: float,
@@ -202,3 +234,9 @@ if __name__ == "__main__":
     predictor = lambda features: linear_score(reference, features, bias=0.3)
     observed = [probe_linear_weight(predictor, dimension=2, index=i) for i in range(2)]
     print(f"原地写回后引用读到 {reference} | 单位向量探针读到 {observed}")
+
+    faulty_predictor = lambda features: linear_score([0.99, 2.00], features, bias=0.32)
+    parameters = probe_linear_parameters(faulty_predictor, dimension=2)
+    stepped = update_vector([1.00, 2.00], [-0.3, -0.2], 0.1)
+    print(f"参数探针读到 权重={parameters[0]}, 偏置={parameters[1]:.2f}")
+    print(f"按位置使用梯度后的权重 {stepped}")
